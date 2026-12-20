@@ -1,0 +1,14 @@
+{
+  "planningInstructions": "",
+  "origin": "",
+  "linuxExecutable": "",
+  "releaseImage": "",
+  "memoryPollMs": 5000,
+  "planningPollMs": 15000,
+  "selectionPollMs": 2000,
+  "proposalPollMs": 2000,
+  "workPollMs": 400,
+  "workProcesses": 1,
+  "activePerProcess": 10,
+  "workSlots": 10
+}

@@ -1,0 +1,12 @@
+{
+  "name": "myangel",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=26"
+  },
+  "scripts": {
+    "test": "node --test",
+    "start": "node apps/service/src/main.ts"
+  }
+}

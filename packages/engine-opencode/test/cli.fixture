@@ -1,0 +1,57 @@
+#!/node
+// 本包自有协议测试进程，在隔离单元里运行，只接收合成输入。
+const fs = require('node:fs')
+const assert = require('node:assert/strict')
+const {spawn} = require('node:child_process')
+const {createServer} = require('node:http')
+assert.deepEqual(Object.keys(require('node:os').networkInterfaces()),['lo'])
+assert.equal(process.cwd(),'/tmp/work')
+assert.equal(process.argv[1],'/opt/engine')
+assert.equal(fs.statfsSync(process.argv[1]).type,0x01021994)
+assert.notEqual(fs.statSync('/engine').dev,fs.statSync(process.argv[1]).dev)
+assert.equal(process.env.OPENCODE_DB,':memory:')
+assert.equal(process.env.MYANGEL_HOST_MARKER,undefined)
+for (const path of ['/proc','/home','/run','/mnt','/tmp/marker']) assert.equal(fs.existsSync(path),false)
+assert.equal(fs.statfsSync('/tmp').type,0x01021994)
+fs.writeFileSync('/tmp/marker','ok',{flag:'wx'})
+const config = JSON.parse(process.env.OPENCODE_CONFIG_CONTENT)
+assert.equal(config.permission,'deny')
+const model = config.provider.gateway.options
+let text, answer, pending
+const complete = async () => {
+  const response = await fetch(model.baseURL+'/chat/completions',{
+    method:'POST',headers:{authorization:'Bearer '+model.apiKey,'content-type':'application/json'},
+    body:JSON.stringify({model:'text',stream:true,messages:[{role:'user',content:text==='错位'?'other':text}]})
+  })
+  if (!response.ok) return ''
+  const data = (await response.text()).split('\n')[0].slice(6)
+  return JSON.parse(data).choices[0].delta.content
+}
+const session = '/api/session/ses_1'
+const server = createServer(async(req,res)=>{
+  assert.equal(req.headers.authorization,'Basic '+Buffer.from('opencode:'+process.env.OPENCODE_SERVER_PASSWORD).toString('base64'))
+  let body = ''
+  for await (const part of req) body+=part
+  const send = data=>res.end(JSON.stringify({data}))
+  if (req.url==='/api/info') return res.end('{"version":"2.5.1"}')
+  if (req.url==='/api/session') return send({id:'ses_1',title:JSON.parse(body).title})
+  if (req.url===session+'/prompt') {
+    text=JSON.parse(body).text
+    if (text==='残留') fs.writeFileSync('/tmp/user.sqlite','test')
+    if (text==='取消') spawn('/node',['-e','setInterval(()=>{},2000)'],{detached:true,stdio:'ignore'}).unref()
+    pending=complete()
+    if (text==='崩溃') setTimeout(()=>process.exit(5),300)
+    return send({type:'user',id:'msg_1',sessionID:'ses_1'})
+  }
+  if (req.url==='/api/experimental/session/ses_1/wait') {
+    answer=await pending
+    if (text==='重复') await complete()
+    res.writeHead(204).end()
+  } else if (req.url===session+'/context') {
+    send([{type:'user',id:'msg_1',text},{type:'assistant',finish:'stop',content:[{type:'text',text:text==='篡改'?'other':answer}]},{type:'idle',outcome:'succeeded'}])
+  } else if (req.url===session && req.method==='DELETE') res.writeHead(204).end()
+  else res.writeHead(404).end()
+})
+server.listen(0,'127.0.0.1',()=>console.log(JSON.stringify({url:'http://127.0.0.1:'+server.address().port})))
+process.stdin.resume()
+process.stdin.on('end',()=>process.exit(0))
