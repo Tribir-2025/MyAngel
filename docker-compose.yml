@@ -1,0 +1,25 @@
+# 将此文件放在已核验的发行包解压目录或仓库根目录。只挂载服务所需文件。
+# 主机连接和授权在部署侧配置。执行引擎就绪状态另查 /ready。
+services:
+  myangel:
+    image: node:26-bookworm-slim
+    user: "65534:65534"
+    working_dir: /service
+    command: ["node", "apps/service/src/main.ts"]
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs: ["/tmp:size=48m,mode=1777"]
+    environment:
+      - EXECUTION_SERVICE_KEY
+    volumes:
+      - ./apps/service:/service/apps/service:ro
+      - ./packages:/service/packages:ro
+      - ./package.json:/service/package.json:ro
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8790/health').then(r=>r.json()).then(h=>process.exit(h.draining?1:0)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 4
+      start_period: 20s
